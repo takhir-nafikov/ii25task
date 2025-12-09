@@ -1,33 +1,151 @@
 package org.ufku.ii25task
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import org.ufku.ii25task.model.Message
 
 @Composable
 @Preview
 fun App() {
     MaterialTheme {
         val ollama = remember { Ollama() }
+        val coroutineScope = rememberCoroutineScope()
 
-        var text by remember { mutableStateOf("Жду ответ") }
+        var messages by remember { mutableStateOf(listOf<Message>()) }
+        var inputText by remember { mutableStateOf("") }
+        var isLoading by remember { mutableStateOf(false) }
+        val listState = rememberLazyListState()
 
-        LaunchedEffect(Unit) {
-            text = ollama.callLlama31("Какая погода в Токио обычно зимой")
+        LaunchedEffect(messages.size) {
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.size - 1)
+            }
         }
-        Box(
-            modifier = Modifier.fillMaxSize(),
+
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp)
+        ) {
+            // Messages list
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(messages) { message ->
+                    MessageBubble(
+                        message = message,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (isLoading) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.padding(8.dp))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Input field and send button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Введите сообщение...") },
+                    enabled = !isLoading,
+                    maxLines = 3
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Button(
+                    onClick = {
+                        if (inputText.isNotBlank() && !isLoading) {
+                            val userMessage = Message(
+                                id = System.currentTimeMillis().toString(),
+                                content = inputText.trim(),
+                                isUser = true
+                            )
+
+                            messages = messages + userMessage
+                            val messageToSend = inputText.trim()
+                            inputText = ""
+                            isLoading = true
+
+                            coroutineScope.launch {
+                                try {
+                                    val response = ollama.callLlama31(messageToSend)
+                                    val botMessage = Message(
+                                        id = (System.currentTimeMillis() + 1).toString(),
+                                        content = response,
+                                        isUser = false
+                                    )
+                                    messages = messages + botMessage
+                                } catch (e: Exception) {
+                                    val errorMessage = Message(
+                                        id = (System.currentTimeMillis() + 1).toString(),
+                                        content = "Ошибка: ${e.message}",
+                                        isUser = false
+                                    )
+                                    messages = messages + errorMessage
+                                } finally {
+                                    isLoading = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = inputText.isNotBlank() && !isLoading,
+                    modifier = Modifier.height(IntrinsicSize.Max)
+                ) {
+                    Text("Отправить")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MessageBubble(
+    message: Message,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = if (message.isUser) Arrangement.End else Arrangement.Start
+    ) {
+        Card(
+            modifier = Modifier.widthIn(max = 300.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (message.isUser)
+                    MaterialTheme.colorScheme.primaryContainer
+                else
+                    MaterialTheme.colorScheme.secondaryContainer
+            )
         ) {
             Text(
-                text = text,
-                modifier = Modifier.align(Alignment.Center),
-                fontSize = 34.sp
+                text = message.content,
+                modifier = Modifier.padding(12.dp),
+                fontSize = 16.sp
             )
         }
     }
