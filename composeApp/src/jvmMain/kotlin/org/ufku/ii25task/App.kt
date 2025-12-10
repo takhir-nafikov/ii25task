@@ -8,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -19,7 +18,7 @@ import org.ufku.ii25task.model.Message
 @Preview
 fun App() {
     MaterialTheme {
-        val ollama = remember { Ollama() }
+        val serverClient = remember { ServerClient() }
         val coroutineScope = rememberCoroutineScope()
 
         var messages by remember { mutableStateOf(listOf<Message>()) }
@@ -94,7 +93,7 @@ fun App() {
 
                             coroutineScope.launch {
                                 try {
-                                    val response = ollama.callLlama31(messageToSend)
+                                    val response = serverClient.sendMessage(messageToSend)
                                     val botMessage = Message(
                                         id = (System.currentTimeMillis() + 1).toString(),
                                         content = response,
@@ -104,7 +103,7 @@ fun App() {
                                 } catch (e: Exception) {
                                     val errorMessage = Message(
                                         id = (System.currentTimeMillis() + 1).toString(),
-                                        content = "Ошибка: ${e.message}",
+                                        content = "Ошибка подключения к серверу: ${e.message}",
                                         isUser = false
                                     )
                                     messages = messages + errorMessage

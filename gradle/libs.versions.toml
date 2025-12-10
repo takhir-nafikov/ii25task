@@ -24,6 +24,7 @@ ktor-bom = { group = "io.ktor", name = "ktor-bom", version.ref = "ktor" }
 ktor-client-cio = { group = "io.ktor", name = "ktor-client-cio" }
 ktor-server-cio = { group = "io.ktor", name = "ktor-server-cio" }
 ktor-server-cors = { group = "io.ktor", name = "ktor-server-cors" }
+ktor-server-content-negotiation = { group = "io.ktor", name = "ktor-server-content-negotiation" }
 ktor-logging = { group = "io.ktor", name = "ktor-client-logging" }
 ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation" }
 ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json-jvm" }

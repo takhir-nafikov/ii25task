@@ -1,4 +1,4 @@
-package org.ufku.ii25task
+package com.example
 
 import io.ktor.client.*
 import io.ktor.client.call.body
