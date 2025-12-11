@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.ufku.ii25task.model.Message
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Preview
 fun App() {
@@ -24,6 +25,7 @@ fun App() {
         var messages by remember { mutableStateOf(listOf<Message>()) }
         var inputText by remember { mutableStateOf("") }
         var isLoading by remember { mutableStateOf(false) }
+        var selectedMode by remember { mutableStateOf("creative") }
         val listState = rememberLazyListState()
 
         LaunchedEffect(messages.size) {
@@ -59,7 +61,61 @@ fun App() {
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Mode selector
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Режим:", modifier = Modifier.padding(end = 8.dp))
+                var expanded by remember { mutableStateOf(false) }
+
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = !expanded }
+                ) {
+                    OutlinedTextField(
+                        value = when (selectedMode) {
+                            "creative" -> "Творческий"
+                            "precise" -> "Точный"
+                            "code" -> "Код"
+                            "fast" -> "Быстрый"
+                            "analysis" -> "Анализ"
+                            "qa" -> "Q&A"
+                            else -> "Творческий"
+                        },
+                        onValueChange = { },
+                        readOnly = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier.menuAnchor()
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        listOf(
+                            "creative" to "Творческий",
+                            "precise" to "Точный",
+                            "code" to "Код",
+                            "fast" to "Быстрый",
+                            "analysis" to "Анализ",
+                            "qa" to "Q&A"
+                        ).forEach { (mode, name) ->
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = {
+                                    selectedMode = mode
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Input field and send button
             Row(
@@ -93,7 +149,7 @@ fun App() {
 
                             coroutineScope.launch {
                                 try {
-                                    val response = serverClient.sendMessage(messageToSend)
+                                    val response = serverClient.sendMessage(messageToSend, selectedMode)
                                     val botMessage = Message(
                                         id = (System.currentTimeMillis() + 1).toString(),
                                         content = response,

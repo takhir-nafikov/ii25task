@@ -14,7 +14,8 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 data class MessageRequest(
-    val message: String
+    val message: String,
+    val mode: String = "creative"
 )
 
 @Serializable
@@ -38,8 +39,8 @@ class ServerClient {
         }
     }
 
-    suspend fun sendMessage(message: String): String {
-        val request = MessageRequest(message = message)
+    suspend fun sendMessage(message: String, mode: String = "creative"): String {
+        val request = MessageRequest(message = message, mode = mode)
 
         val response: MessageResponse = httpClient.post("/message") {
             contentType(ContentType.Application.Json)

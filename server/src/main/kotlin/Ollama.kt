@@ -43,13 +43,32 @@ class Ollama() {
         ignoreUnknownKeys = true
     }
 
-    suspend fun callLlama31(prompt: String): String {
+    suspend fun callLlama31(
+        prompt: String,
+        systemPrompt: String? = null,
+        temperature: Double = 0.2,
+        maxTokens: Int = 512,
+        contextWindow: Int = 4096,
+        topK: Int = 40,
+        topP: Double = 0.9,
+        useQuantization: Boolean = true
+    ): String {
+        val modelName = if (useQuantization) "llama3.1:8b" else "llama3.1:8b"
+
         val requestBody = OllamaGenerateRequest(
-            model = "llama3.1:8b",   // или точное имя модели из `ollama list`
+            model = modelName,
             prompt = prompt,
+            system = systemPrompt,
             stream = false,
-            temperature = 0.2,
-            numPredict = 512
+            options = OllamaOptions(
+                temperature = temperature,
+                numCtx = contextWindow,
+                numPredict = maxTokens,
+                topK = topK,
+                topP = topP,
+                repeatPenalty = 1.1,
+                seed = 42
+            )
         )
 
         val response: OllamaGenerateResponse = httpClient.post("http://localhost:11434/api/generate") {
@@ -59,6 +78,145 @@ class Ollama() {
 
         return response.response.orEmpty()
     }
+
+    // Метод для точных и аналитических ответов
+    suspend fun callLlama31Precise(prompt: String, systemPrompt: String? = null): String {
+        return callLlama31(
+            prompt = prompt,
+            systemPrompt = systemPrompt ?: "You are a precise, analytical assistant. Provide accurate, well-structured answers with clear reasoning.",
+            temperature = 0.1,
+            maxTokens = 1024,
+            contextWindow = 8192,
+            topK = 20,
+            topP = 0.8,
+            useQuantization = false // Для максимальной точности отключаем квантование
+        )
+    }
+
+    // Метод для творческих ответов
+    suspend fun callLlama31Creative(prompt: String, systemPrompt: String? = null): String {
+        return callLlama31(
+            prompt = prompt,
+            systemPrompt = systemPrompt ?: "You are a creative assistant. Generate imaginative, diverse, and engaging content.",
+            temperature = 0.8,
+            maxTokens = 2048,
+            contextWindow = 4096,
+            topK = 50,
+            topP = 0.95,
+            useQuantization = true
+        )
+    }
+
+    // Метод для кода и технических задач
+    suspend fun callLlama31Code(prompt: String, systemPrompt: String? = null): String {
+        return callLlama31(
+            prompt = prompt,
+            systemPrompt = systemPrompt ?: "You are an expert software developer. Provide clean, efficient, and well-documented code solutions.",
+            temperature = 0.2,
+            maxTokens = 1536,
+            contextWindow = 16384, // Большее окно для контекста кода
+            topK = 30,
+            topP = 0.85,
+            useQuantization = false // Для точности в коде
+        )
+    }
+
+    // Метод для быстрых ответов (с квантованием)
+    suspend fun callLlama31Fast(prompt: String, systemPrompt: String? = null): String {
+        return callLlama31(
+            prompt = prompt,
+            systemPrompt = systemPrompt ?: "You are a helpful assistant. Provide concise and accurate responses.",
+            temperature = 0.3,
+            maxTokens = 256,
+            contextWindow = 2048,
+            topK = 40,
+            topP = 0.9,
+            useQuantization = true // Включаем квантование для скорости
+        )
+    }
+
+    // Метод с кастомным prompt-шаблоном
+    suspend fun callLlama31WithTemplate(
+        prompt: String,
+        taskType: String = "general",
+        customTemplate: String? = null
+    ): String {
+        val systemPrompt = when (taskType) {
+            "analysis" -> """
+                You are an expert analyst. Follow this structure:
+                1. Main points summary
+                2. Detailed analysis
+                3. Key insights
+                4. Recommendations
+
+                Be thorough but concise.
+            """.trimIndent()
+
+            "qa" -> """
+                You are a precise Q&A assistant.
+                - Answer questions directly and accurately
+                - Provide evidence when possible
+                - Acknowledge uncertainty
+                - Use clear, structured format
+            """.trimIndent()
+
+            "creative" -> """
+                You are a creative assistant.
+                - Generate original and engaging content
+                - Use vivid descriptions
+                - Think outside the box
+                - Maintain coherence and flow
+            """.trimIndent()
+
+            "technical" -> """
+                You are a technical expert.
+                - Provide accurate technical information
+                - Use appropriate terminology
+                - Include practical examples
+                - Suggest best practices
+            """.trimIndent()
+
+            else -> customTemplate ?: "You are a helpful assistant. Provide accurate and well-structured responses."
+        }
+
+        return callLlama31(
+            prompt = prompt,
+            systemPrompt = systemPrompt,
+            temperature = when (taskType) {
+                "creative" -> 0.8
+                "analysis" -> 0.3
+                "technical" -> 0.2
+                "qa" -> 0.1
+                else -> 0.4
+            },
+            maxTokens = when (taskType) {
+                "creative" -> 2048
+                "analysis" -> 1024
+                "technical" -> 1536
+                "qa" -> 512
+                else -> 768
+            },
+            contextWindow = when (taskType) {
+                "analysis" -> 8192
+                "technical" -> 16384
+                "creative" -> 4096
+                else -> 4096
+            },
+            topK = when (taskType) {
+                "creative" -> 50
+                "analysis" -> 30
+                "technical" -> 20
+                else -> 40
+            },
+            topP = when (taskType) {
+                "creative" -> 0.95
+                "analysis" -> 0.8
+                "technical" -> 0.85
+                else -> 0.9
+            },
+            useQuantization = taskType != "technical" && taskType != "qa"
+        )
+    }
 }
 
 @Serializable
@@ -67,9 +225,39 @@ data class OllamaGenerateRequest(
     val prompt: String,
     val stream: Boolean = false,
     val system: String? = null,
+    val template: String? = null,
+    val context: List<Int>? = null,
+    val options: OllamaOptions? = null,
+    val format: String? = null
+)
+
+@Serializable
+data class OllamaOptions(
     val temperature: Double? = null,
+    @SerialName("num_ctx")
+    val numCtx: Int? = null,
     @SerialName("num_predict")
-    val numPredict: Int? = null
+    val numPredict: Int? = null,
+    @SerialName("num_batch")
+    val numBatch: Int? = null,
+    @SerialName("top_k")
+    val topK: Int? = null,
+    @SerialName("top_p")
+    val topP: Double? = null,
+    @SerialName("repeat_penalty")
+    val repeatPenalty: Double? = null,
+    @SerialName("repeat_last_n")
+    val repeatLastN: Int? = null,
+    @SerialName("tfs_z")
+    val tfsZ: Double? = null,
+    @SerialName("mirostat")
+    val mirostat: Int? = null,
+    @SerialName("mirostat_tau")
+    val mirostatTau: Double? = null,
+    @SerialName("mirostat_eta")
+    val mirostatEta: Double? = null,
+    @SerialName("seed")
+    val seed: Int? = null
 )
 
 @Serializable
