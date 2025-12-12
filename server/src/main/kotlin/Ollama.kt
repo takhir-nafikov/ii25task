@@ -13,9 +13,24 @@ import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.io.File
 
 
 class Ollama() {
+    private val projectContext: String by lazy {
+        try {
+            val file = File("docs/info.md")
+            if (file.exists()) {
+                file.readText()
+            } else {
+                // Fallback if file doesn't exist
+                "Project: II.25 Task - Desktop chat application with AI integration using Ollama LLM. Built with Kotlin Multiplatform and Compose UI."
+            }
+        } catch (e: Exception) {
+            println("Failed to load project context: ${e.message}")
+            "Project: II.25 Task - Desktop chat application with AI integration using Ollama LLM."
+        }
+    }
     val httpClient = HttpClient(CIO) {
         defaultRequest {
             headers {
@@ -36,6 +51,11 @@ class Ollama() {
             logger = Logger.DEFAULT
             level = LogLevel.HEADERS
         }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 300_000L
+            connectTimeoutMillis = 60_000L
+            socketTimeoutMillis = 300_000L
+        }
     }
 
     private val json = Json {
@@ -51,13 +71,27 @@ class Ollama() {
         contextWindow: Int = 4096,
         topK: Int = 40,
         topP: Double = 0.9,
-        useQuantization: Boolean = true
+        useQuantization: Boolean = true,
+        includeProjectContext: Boolean = false
     ): String {
         val modelName = if (useQuantization) "llama3.1:8b" else "llama3.1:8b"
 
+        // Add project context if requested
+        val enhancedPrompt = if (includeProjectContext) {
+            """
+            PROJECT CONTEXT:
+            $projectContext
+
+            USER REQUEST:
+            $prompt
+            """.trimIndent()
+        } else {
+            prompt
+        }
+
         val requestBody = OllamaGenerateRequest(
             model = modelName,
-            prompt = prompt,
+            prompt = enhancedPrompt,
             system = systemPrompt,
             stream = false,
             options = OllamaOptions(
@@ -80,7 +114,7 @@ class Ollama() {
     }
 
     // Метод для точных и аналитических ответов
-    suspend fun callLlama31Precise(prompt: String, systemPrompt: String? = null): String {
+    suspend fun callLlama31Precise(prompt: String, systemPrompt: String? = null, includeProjectContext: Boolean = false): String {
         return callLlama31(
             prompt = prompt,
             systemPrompt = systemPrompt ?: "You are a precise, analytical assistant. Provide accurate, well-structured answers with clear reasoning.",
@@ -89,12 +123,13 @@ class Ollama() {
             contextWindow = 8192,
             topK = 20,
             topP = 0.8,
-            useQuantization = false // Для максимальной точности отключаем квантование
+            useQuantization = false, // Для максимальной точности отключаем квантование
+            includeProjectContext = includeProjectContext
         )
     }
 
     // Метод для творческих ответов
-    suspend fun callLlama31Creative(prompt: String, systemPrompt: String? = null): String {
+    suspend fun callLlama31Creative(prompt: String, systemPrompt: String? = null, includeProjectContext: Boolean = false): String {
         return callLlama31(
             prompt = prompt,
             systemPrompt = systemPrompt ?: "You are a creative assistant. Generate imaginative, diverse, and engaging content.",
@@ -103,12 +138,13 @@ class Ollama() {
             contextWindow = 4096,
             topK = 50,
             topP = 0.95,
-            useQuantization = true
+            useQuantization = true,
+            includeProjectContext = includeProjectContext
         )
     }
 
     // Метод для кода и технических задач
-    suspend fun callLlama31Code(prompt: String, systemPrompt: String? = null): String {
+    suspend fun callLlama31Code(prompt: String, systemPrompt: String? = null, includeProjectContext: Boolean = false): String {
         return callLlama31(
             prompt = prompt,
             systemPrompt = systemPrompt ?: "You are an expert software developer. Provide clean, efficient, and well-documented code solutions.",
@@ -117,12 +153,13 @@ class Ollama() {
             contextWindow = 16384, // Большее окно для контекста кода
             topK = 30,
             topP = 0.85,
-            useQuantization = false // Для точности в коде
+            useQuantization = false, // Для точности в коде
+            includeProjectContext = includeProjectContext
         )
     }
 
     // Метод для быстрых ответов (с квантованием)
-    suspend fun callLlama31Fast(prompt: String, systemPrompt: String? = null): String {
+    suspend fun callLlama31Fast(prompt: String, systemPrompt: String? = null, includeProjectContext: Boolean = false): String {
         return callLlama31(
             prompt = prompt,
             systemPrompt = systemPrompt ?: "You are a helpful assistant. Provide concise and accurate responses.",
@@ -131,7 +168,8 @@ class Ollama() {
             contextWindow = 2048,
             topK = 40,
             topP = 0.9,
-            useQuantization = true // Включаем квантование для скорости
+            useQuantization = true, // Включаем квантование для скорости
+            includeProjectContext = includeProjectContext
         )
     }
 
@@ -139,7 +177,8 @@ class Ollama() {
     suspend fun callLlama31WithTemplate(
         prompt: String,
         taskType: String = "general",
-        customTemplate: String? = null
+        customTemplate: String? = null,
+        includeProjectContext: Boolean = false
     ): String {
         val systemPrompt = when (taskType) {
             "analysis" -> """
@@ -214,7 +253,8 @@ class Ollama() {
                 "technical" -> 0.85
                 else -> 0.9
             },
-            useQuantization = taskType != "technical" && taskType != "qa"
+            useQuantization = taskType != "technical" && taskType != "qa",
+            includeProjectContext = includeProjectContext
         )
     }
 }

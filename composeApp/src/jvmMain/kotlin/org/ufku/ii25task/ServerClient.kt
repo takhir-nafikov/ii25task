@@ -37,6 +37,11 @@ class ServerClient {
                 }
             )
         }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 300_000L
+            connectTimeoutMillis = 60_000L
+            socketTimeoutMillis = 300_000L
+        }
     }
 
     suspend fun sendMessage(message: String, mode: String = "creative"): String {
