@@ -40,6 +40,7 @@ fun Application.configureRouting() {
                     "creative" -> ollama.callLlama31Creative(request.message, request.systemPrompt)
                     "code" -> ollama.callLlama31Code(request.message, request.systemPrompt, true)
                     "fast" -> ollama.callLlama31Fast(request.message, request.systemPrompt)
+                    "personal" -> ollama.callLlama31Personal(request.message, request.systemPrompt)
                     "template" -> ollama.callLlama31WithTemplate(
                         prompt = request.message,
                         taskType = request.taskType ?: "general"

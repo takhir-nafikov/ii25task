@@ -31,6 +31,21 @@ class Ollama() {
             "Project: II.25 Task - Desktop chat application with AI integration using Ollama LLM."
         }
     }
+
+    private val personalContext: String by lazy {
+        try {
+            val file = File("docs/me.json")
+            if (file.exists()) {
+                file.readText()
+            } else {
+                // Fallback if file doesn't exist
+                "{}"
+            }
+        } catch (e: Exception) {
+            println("Failed to load personal context: ${e.message}")
+            "{}"
+        }
+    }
     val httpClient = HttpClient(CIO) {
         defaultRequest {
             headers {
@@ -255,6 +270,30 @@ class Ollama() {
             },
             useQuantization = taskType != "technical" && taskType != "qa",
             includeProjectContext = includeProjectContext
+        )
+    }
+
+    // Метод для персонализированных ответов с использованием контекста из me.json
+    suspend fun callLlama31Personal(prompt: String, systemPrompt: String? = null): String {
+        val personalSystemPrompt = """
+            Ты - персонализированный AI-ассистент. Используй следующую информацию о пользователе для формирования более релевантных и персонализированных ответов:
+
+            ПЕРСОНАЛЬНАЯ ИНФОРМАЦИЯ:
+            $personalContext
+
+            Отвечай с учетом этой информации, адаптируй свой стиль общения под личность пользователя, учитывай его привычки, предпочтения и особенности.
+            Будь естественным и дружелюбным, но уважительным к личным данным пользователя.
+        """.trimIndent()
+
+        return callLlama31(
+            prompt = prompt,
+            systemPrompt = systemPrompt ?: personalSystemPrompt,
+            temperature = 0.6,
+            maxTokens = 1024,
+            contextWindow = 4096,
+            topK = 35,
+            topP = 0.9,
+            useQuantization = true
         )
     }
 }

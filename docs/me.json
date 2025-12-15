@@ -1,0 +1,27 @@
+{
+  "profile": {
+    "habits": {
+      "reading_comics": true,
+      "watching_series": true,
+      "sleeping": true,
+      "gaming": true,
+      "learning_new_things": true
+    },
+    "personality_traits": [
+      "небыстрый",
+      "размеренный",
+      "любит взвешивать решения",
+      "спокойный",
+      "наблюдательный"
+    ],
+    "favorites": {
+      "food": "бананы",
+      "drink": "квас"
+    },
+    "additional_facts": [
+      "часто думает перед тем, как что-то сказать",
+      "предпочитает стабильность резким переменам",
+      "может надолго залипнуть в интересной теме"
+    ]
+  }
+}

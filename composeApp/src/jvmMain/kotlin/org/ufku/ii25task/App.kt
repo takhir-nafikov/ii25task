@@ -83,6 +83,7 @@ fun App() {
                             "fast" -> "Быстрый"
                             "analysis" -> "Анализ"
                             "qa" -> "Q&A"
+                            "personal" -> "Личный"
                             else -> "Творческий"
                         },
                         onValueChange = { },
@@ -101,7 +102,8 @@ fun App() {
                             "code" to "Код",
                             "fast" to "Быстрый",
                             "analysis" to "Анализ",
-                            "qa" to "Q&A"
+                            "qa" to "Q&A",
+                            "personal" to "Личный"
                         ).forEach { (mode, name) ->
                             DropdownMenuItem(
                                 text = { Text(name) },
