@@ -19,6 +19,11 @@ data class MessageRequest(
 )
 
 @Serializable
+data class AudioRequest(
+    val audioData: String
+)
+
+@Serializable
 data class MessageResponse(
     val response: String
 )
@@ -61,6 +66,19 @@ fun Application.configureRouting() {
                 call.respond(
                     status = io.ktor.http.HttpStatusCode.InternalServerError,
                     message = MessageResponse("Failed to process message: ${e.message}")
+                )
+            }
+        }
+
+        post("/transcribe") {
+            try {
+                val request = call.receive<AudioRequest>()
+                val response = ollama.transcribeAudio(request.audioData)
+                call.respond(MessageResponse(response))
+            } catch (e: Exception) {
+                call.respond(
+                    status = io.ktor.http.HttpStatusCode.InternalServerError,
+                    message = MessageResponse("Failed to transcribe audio: ${e.message}")
                 )
             }
         }

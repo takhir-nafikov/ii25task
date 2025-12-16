@@ -296,6 +296,61 @@ class Ollama() {
             useQuantization = true
         )
     }
+
+    // Метод для перевода аудио в текст с использованием модели /dimavz/whisper-tiny
+    suspend fun transcribeAudio(audioData: String): String {
+        val modelName = "/dimavz/whisper-tiny"
+
+        try {
+            // Пытаемся декодировать base64 и проверить, что это действительно аудио
+            val audioBytes = java.util.Base64.getDecoder().decode(audioData)
+            println("Received audio data size: ${audioBytes.size} bytes")
+
+            if (audioBytes.isEmpty()) {
+                return "Error: Empty audio data"
+            }
+
+            // Для Whisper моделей обычно нужно использовать специальный эндпоинт
+            // Но если в Ollama используется /api/generate, то prompt должен содержать инструкции
+            val prompt = """
+                Transcribe the following audio data to text. The audio is encoded in base64 format:
+                $audioData
+
+                Please return only the transcribed text without any additional comments.
+            """.trimIndent()
+
+            val requestBody = OllamaGenerateRequest(
+                model = modelName,
+                prompt = prompt,
+                stream = false,
+                options = OllamaOptions(
+                    temperature = 0.0,
+                    topP = 0.1,
+                    topK = 20
+                )
+            )
+
+            println("Sending request to model: $modelName")
+            val response: OllamaGenerateResponse = httpClient.post("http://localhost:11434/api/generate") {
+                contentType(ContentType.Application.Json)
+                setBody(requestBody)
+            }.body()
+
+            val result = response.response.orEmpty()
+            println("Transcription result: '$result'")
+
+            return if (result.isBlank() || result.lowercase().contains("error") || result.lowercase().contains("cannot")) {
+                "Error: Model could not transcribe audio. Response: $result"
+            } else {
+                result.trim()
+            }
+
+        } catch (e: Exception) {
+            println("Error during transcription: ${e.message}")
+            e.printStackTrace()
+            return "Error: Failed to transcribe audio - ${e.message}"
+        }
+    }
 }
 
 @Serializable

@@ -23,6 +23,11 @@ data class MessageResponse(
     val response: String
 )
 
+@Serializable
+data class AudioRequest(
+    val audioData: String
+)
+
 class ServerClient {
     private val httpClient = HttpClient(CIO) {
         defaultRequest {
@@ -48,6 +53,17 @@ class ServerClient {
         val request = MessageRequest(message = message, mode = mode)
 
         val response: MessageResponse = httpClient.post("/message") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.body()
+
+        return response.response
+    }
+
+    suspend fun transcribeAudio(audioData: String): String {
+        val request = AudioRequest(audioData = audioData)
+
+        val response: MessageResponse = httpClient.post("/transcribe") {
             contentType(ContentType.Application.Json)
             setBody(request)
         }.body()
