@@ -351,6 +351,256 @@ class Ollama() {
             return "Error: Failed to transcribe audio - ${e.message}"
         }
     }
+
+    // Function to split text into chunks with overlap
+    private fun splitTextIntoChunks(text: String, chunkSize: Int = 100, overlapSize: Int = 15): List<String> {
+        if (text.length <= chunkSize) {
+            return listOf(text)
+        }
+
+        val chunks = mutableListOf<String>()
+        var currentIndex = 0
+
+        while (currentIndex < text.length) {
+            val endIndex = minOf(currentIndex + chunkSize, text.length)
+            val chunk = text.substring(currentIndex, endIndex)
+            chunks.add(chunk)
+
+            // Calculate next start position with overlap
+            currentIndex = if (endIndex >= text.length) {
+                endIndex
+            } else {
+                currentIndex + (chunkSize - overlapSize)
+            }
+        }
+
+        return chunks
+    }
+
+    // Function to generate embedding for a single text chunk
+    private suspend fun generateEmbedding(text: String): List<Double> {
+        val requestBody = OllamaEmbedRequest(
+            model = "nomic-embed-text",
+            prompt = text
+        )
+
+        try {
+            val response: OllamaEmbedResponse = httpClient.post("http://localhost:11434/api/embeddings") {
+                contentType(ContentType.Application.Json)
+                setBody(requestBody)
+            }.body()
+
+            return response.embedding
+        } catch (e: Exception) {
+            println("Error generating embedding for text chunk: ${e.message}")
+            throw e
+        }
+    }
+
+    // Main function to process facts.json and generate embeddings
+    suspend fun processFactsAndGenerateEmbeddings(): String {
+        return try {
+            // Read facts.json file
+            val factsFile = File("docs/facts.json")
+            if (!factsFile.exists()) {
+                return "Error: facts.json file not found in docs folder"
+            }
+
+            val factsContent = factsFile.readText()
+            println("Successfully read facts.json file, size: ${factsContent.length} characters")
+
+            // Split text into chunks with overlap
+            val chunks = splitTextIntoChunks(factsContent, chunkSize = 500, overlapSize = 50)
+            println("Created ${chunks.size} chunks with 100 characters each and 15 character overlap")
+
+            // Generate embeddings for each chunk
+            val embeddingChunks = mutableListOf<EmbeddingChunk>()
+            var currentIndex = 0
+
+            for ((index, chunk) in chunks.withIndex()) {
+                try {
+                    println("Processing chunk ${index + 1}/${chunks.size}...")
+                    val embedding = generateEmbedding(chunk)
+
+                    val chunkInfo = EmbeddingChunk(
+                        text = chunk,
+                        embedding = embedding,
+                        chunkIndex = index,
+                        startIndex = currentIndex,
+                        endIndex = currentIndex + chunk.length
+                    )
+
+                    embeddingChunks.add(chunkInfo)
+                    currentIndex = if (index < chunks.size - 1) {
+                        currentIndex + (100 - 15) // Move to next chunk with overlap
+                    } else {
+                        currentIndex + chunk.length
+                    }
+
+                    println("Generated embedding for chunk ${index + 1}, embedding size: ${embedding.size}")
+                } catch (e: Exception) {
+                    println("Failed to process chunk ${index + 1}: ${e.message}")
+                    throw e
+                }
+            }
+
+            // Create result object
+            val result = EmbeddingsResult(
+                chunks = embeddingChunks,
+                totalChunks = embeddingChunks.size,
+                modelName = "nomic-embed-text",
+                chunkSize = 100,
+                overlapSize = 15,
+                timestamp = java.time.Instant.now().toString()
+            )
+
+            // Save embeddings to file
+            val outputFile = File("docs/facts_embeddings.json")
+            val resultJson = json.encodeToString(EmbeddingsResult.serializer(), result)
+            outputFile.writeText(resultJson)
+
+            val successMessage = "Successfully processed ${embeddingChunks.size} chunks and saved embeddings to docs/facts_embeddings.json"
+            println(successMessage)
+            return successMessage
+
+        } catch (e: Exception) {
+            val errorMessage = "Error processing facts.json and generating embeddings: ${e.message}"
+            println(errorMessage)
+            e.printStackTrace()
+            return errorMessage
+        }
+    }
+
+    // Функция для вычисления косинусного сходства между эмбеддингами
+    private fun calculateCosineSimilarity(embedding1: List<Double>, embedding2: List<Double>): Double {
+        if (embedding1.size != embedding2.size) {
+            throw IllegalArgumentException("Эмбеддинги должны иметь одинаковый размер")
+        }
+
+        var dotProduct = 0.0
+        var norm1 = 0.0
+        var norm2 = 0.0
+
+        for (i in embedding1.indices) {
+            dotProduct += embedding1[i] * embedding2[i]
+            norm1 += embedding1[i] * embedding1[i]
+            norm2 += embedding2[i] * embedding2[i]
+        }
+
+        if (norm1 == 0.0 || norm2 == 0.0) {
+            return 0.0
+        }
+
+        return dotProduct / (kotlin.math.sqrt(norm1) * kotlin.math.sqrt(norm2))
+    }
+
+    // Функция для загрузки эмбеддингов из facts_embeddings.json
+    private fun loadEmbeddings(): EmbeddingsResult? {
+        return try {
+            val embeddingsFile = File("docs/facts_embeddings.json")
+            if (!embeddingsFile.exists()) {
+                println("Файл facts_embeddings.json не найден")
+                return null
+            }
+
+            val content = embeddingsFile.readText()
+            json.decodeFromString(EmbeddingsResult.serializer(), content)
+        } catch (e: Exception) {
+            println("Ошибка загрузки эмбеддингов: ${e.message}")
+            null
+        }
+    }
+
+    // Функция для поиска наиболее похожих чанков с использованием косинусного сходства
+    private suspend fun findMostSimilarChunks(queryEmbedding: List<Double>, embeddingsResult: EmbeddingsResult, topK: Int = 5): List<EmbeddingChunk> {
+        val similarities = mutableListOf<Pair<EmbeddingChunk, Double>>()
+
+        for (chunk in embeddingsResult.chunks) {
+            val similarity = calculateCosineSimilarity(queryEmbedding, chunk.embedding)
+            similarities.add(Pair(chunk, similarity))
+        }
+
+        // Сортируем по схожести в убывающем порядке и берем топ K
+        return similarities
+            .sortedByDescending { it.second }
+            .take(topK)
+            .map { it.first }
+    }
+
+    // Функция для режима warhammer с извлечением контекста через эмбеддинги
+    suspend fun callLlama31Warhammer(prompt: String): String {
+        return try {
+            println("Обработка запроса в режиме warhammer: $prompt")
+
+            // Шаг 1: Генерируем эмбеддинг для запроса
+            val queryEmbedding = generateEmbedding(prompt)
+            println("Сгенерирован эмбеддинг запроса размером: ${queryEmbedding.size}")
+
+            // Шаг 2: Загружаем сохраненные эмбеддинги
+            val embeddingsResult = loadEmbeddings()
+            if (embeddingsResult == null) {
+                println("Эмбеддинги не найдены, используем обычный вызов Llama")
+                return callLlama31(prompt, systemPrompt = "Ты - эксперт по вселенной Warhammer. Предоставляй точную информацию о лоре Warhammer.")
+            }
+
+            println("Загружено ${embeddingsResult.totalChunks} эмбеддингов из facts_embeddings.json")
+
+            // Шаг 3: Находим наиболее похожие чанки
+            val similarChunks = findMostSimilarChunks(queryEmbedding, embeddingsResult, topK = 5)
+            println("Найдено ${similarChunks.size} похожих чанков")
+
+            // Шаг 4: Создаем контекст из похожих чанков
+            val contextText = similarChunks.joinToString("\n\n") { chunk ->
+                "Фрагмент контекста: ${chunk.text}"
+            }
+
+            // Шаг 5: Создаем улучшенный промпт с контекстом
+            val enhancedPrompt = """
+                КОНТЕКСТ ИЗ ЛОРА WARHAMMER:
+                $contextText
+
+                ВОПРОС ПОЛЬЗОВАТЕЛЯ:
+                $prompt
+
+                На основе предоставленного контекста о Warhammer, пожалуйста, ответь на вопрос пользователя. Если контекст не содержит релевантной информации, ты можешь дополнить ответ своими общими знаниями о вселенной Warhammer.
+            """.trimIndent()
+
+            val systemPrompt = """
+                Ты - эксперт по вселенной Warhammer (как Fantasy, так и 40K). Используй предоставленные фрагменты контекста для точных ответов на вопросы.
+                - Всегда приоритизируй информацию из предоставленного контекста
+                - Если контекст противоречит твоим знаниям, упомяни это расхождение
+                - Будь полным, но лаконичным в ответах
+                - Ссылайся на конкретные аспекты из контекста, когда это релевантно
+                - Поддерживай увлекательный и авторитетный тон, подходящий для фанатов Warhammer
+                - Отвечай на русском языке
+            """.trimIndent()
+
+            println("Вызываем Llama с улучшенным контекстом для режима warhammer")
+
+            // Шаг 6: Вызываем Llama с улучшенным промптом
+            callLlama31(
+                prompt = enhancedPrompt,
+                systemPrompt = systemPrompt,
+                temperature = 0.3,
+                maxTokens = 1024,
+                contextWindow = 8192,
+                topK = 30,
+                topP = 0.85,
+                useQuantization = false
+            )
+
+        } catch (e: Exception) {
+            println("Ошибка в режиме warhammer: ${e.message}")
+            e.printStackTrace()
+            // Запасной вариант - обычный вызов без контекста эмбеддингов
+            callLlama31(
+                prompt = prompt,
+                systemPrompt = "Ты - эксперт по вселенной Warhammer. Предоставляй точную информацию о лоре Warhammer на русском языке.",
+                temperature = 0.3,
+                maxTokens = 1024
+            )
+        }
+    }
 }
 
 @Serializable
@@ -397,4 +647,34 @@ data class OllamaOptions(
 @Serializable
 data class OllamaGenerateResponse(
     val response: String? = null
+)
+
+@Serializable
+data class OllamaEmbedRequest(
+    val model: String,
+    val prompt: String
+)
+
+@Serializable
+data class OllamaEmbedResponse(
+    val embedding: List<Double>
+)
+
+@Serializable
+data class EmbeddingChunk(
+    val text: String,
+    val embedding: List<Double>,
+    val chunkIndex: Int,
+    val startIndex: Int,
+    val endIndex: Int
+)
+
+@Serializable
+data class EmbeddingsResult(
+    val chunks: List<EmbeddingChunk>,
+    val totalChunks: Int,
+    val modelName: String,
+    val chunkSize: Int,
+    val overlapSize: Int,
+    val timestamp: String
 )
